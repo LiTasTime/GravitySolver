@@ -1,0 +1,181 @@
+// GravityCollision.cpp
+#include "GravityCollision.h"
+#include "Engine/World.h"
+#include "DrawDebugHelpers.h"
+
+UGravityCollision::UGravityCollision() {}
+
+void UGravityCollision::SwitchCollision(AGravityBodyActor* BodyA, AGravityBodyActor* BodyB, ECollisionResponseGravity ResponseType)
+{
+	if (!BodyA || !BodyB) return;
+
+    switch (ResponseType)
+    {
+    case ECollisionResponseGravity::Merge:
+        HandleMergeCollision(BodyA, BodyB);
+        break;
+    case ECollisionResponseGravity::Bounce:
+        HandleBounceCollision(BodyA, BodyB);
+        break;
+    case ECollisionResponseGravity::Destroy:
+        HandleDestroyCollision(BodyA, BodyB);
+        break;
+    default:
+        break;
+    }
+
+}
+
+bool UGravityCollision::CheckCollision(AGravityBodyActor* BodyA, AGravityBodyActor* BodyB)
+{
+    if (!BodyA || !BodyB) return false;
+    float Distance = FVector::Distance(BodyA->GetActorLocation(),BodyB->GetActorLocation());
+    float SumRadii = BodyA->Radius + BodyB->Radius;
+    return Distance < SumRadii;
+}
+
+void UGravityCollision::HandleMergeCollision(AGravityBodyActor* BodyA, AGravityBodyActor* BodyB)
+{
+    if (!BodyA || !BodyB) return;
+
+    UE_LOG(LogTemp, Warning, TEXT("[Collision] Merge: BodyA(M=%.1f) + BodyB(M=%.1f)"), BodyA->Mass, BodyB->Mass);
+
+    FVector TotalMomentum = BodyA->Mass * BodyA->Velocity + BodyB->Mass * BodyB->Velocity;
+
+    float NewMass = BodyA->Mass + BodyB->Mass;
+    FVector NewVelocity = TotalMomentum / NewMass;
+
+    FVector NewPosition = CalculateCenterOfMass(BodyA->GetActorLocation(), BodyA->Mass, BodyB->GetActorLocation(), BodyB->Mass);
+    float NewRadius = CalculateMergedRadius(BodyA->Radius, BodyB->Radius);
+    
+    DebugDrawCollision(NewPosition, NewRadius);
+
+    BodyA->Mass = NewMass;
+    BodyA->Radius = NewRadius;
+    BodyA->Velocity = NewVelocity;
+    BodyA->SetPhysicsPosition(NewPosition);
+    BodyA->UpdateScale();
+
+    BodyB->Destroy();
+}
+
+void UGravityCollision::HandleBounceCollision(AGravityBodyActor* BodyA, AGravityBodyActor* BodyB)
+{
+    if (!BodyA || !BodyB) return;
+
+    UE_LOG(LogTemp, Warning, TEXT("[Collision] Bounce between BodyA(M=%.1f) and BodyB(M=%.1f)"),
+        BodyA->Mass, BodyB->Mass);
+
+    ApplyElasticCollision(BodyA, BodyB);
+    SeparateBodies(BodyA, BodyB);
+
+    FVector CollisionPoint = (BodyA->GetActorLocation() + BodyB->GetActorLocation()) * 0.5f;
+    DebugDrawCollision(CollisionPoint, (BodyA->Radius + BodyB->Radius) * 0.5f);
+}
+
+void UGravityCollision::ApplyElasticCollision(AGravityBodyActor* BodyA, AGravityBodyActor* BodyB)
+{
+    float Elasticity = 0.8f;
+
+    FVector Normal = (BodyB->GetActorLocation() - BodyA->GetActorLocation()).GetSafeNormal();
+    
+    float V1n = FVector::DotProduct(BodyA->Velocity, Normal);
+    float V2n = FVector::DotProduct(BodyB->Velocity, Normal);
+
+    float M1 = BodyA->Mass;
+    float M2 = BodyB->Mass;
+    float TotalMass = M1 + M2;
+
+    float NewV1n = ((M1 - Elasticity * M2) * V1n +
+        (1.0f + Elasticity) * M2 * V2n) / TotalMass;
+
+    float NewV2n = ((M2 - Elasticity * M1) * V2n +
+        (1.0f + Elasticity) * M1 * V1n) / TotalMass;
+        
+    BodyA->Velocity = BodyA->Velocity + (NewV1n - V1n) * Normal;
+    BodyB->Velocity = BodyB->Velocity + (NewV2n - V2n) * Normal;
+}
+
+
+void UGravityCollision::SeparateBodies(AGravityBodyActor* BodyA, AGravityBodyActor* BodyB)
+{
+    float Distance = FVector::Distance(BodyA->GetActorLocation(), BodyB->GetActorLocation());
+    float SumRadii = BodyA->Radius + BodyB->Radius;
+
+    if (Distance < SumRadii)
+    {
+        FVector Normal = (BodyB->GetActorLocation() - BodyA->GetActorLocation()).GetSafeNormal();
+        float Penetration = SumRadii - Distance;
+        FVector Separation = Normal * Penetration * 0.5f;
+
+        BodyA->SetPhysicsPosition(BodyA->GetActorLocation() - Separation);
+        BodyB->SetPhysicsPosition(BodyB->GetActorLocation() + Separation);
+    }
+}
+
+
+void UGravityCollision::HandleDestroyCollision(AGravityBodyActor* BodyA, AGravityBodyActor* BodyB)
+{
+    if (!BodyA || !BodyB) return;
+
+    UE_LOG(LogTemp, Warning, TEXT("[Collision] Destroy both bodies"));
+
+    FVector CollisionPoint = (BodyA->GetActorLocation() + BodyB->GetActorLocation()) * 0.5f;
+
+    DebugDrawCollision(CollisionPoint, FMath::Max(BodyA->Radius, BodyB->Radius));
+
+    BodyA->Destroy();
+    BodyB->Destroy();
+
+}
+
+float UGravityCollision::CalculateMergedRadius(float Radius1, float Radius2)
+{
+    // V_total = V1 + V2
+    // V = (4/3)?r?
+    float Volume1 = (4.0f / 3.0f) * PI * FMath::Pow(Radius1, 3);
+    float Volume2 = (4.0f / 3.0f) * PI * FMath::Pow(Radius2, 3);
+    float TotalVolume = Volume1 + Volume2;
+
+    // r_new = ?(3V_total / 4?)
+    return FMath::Pow(3.0f * TotalVolume / (4.0f * PI), 1.0f / 3.0f);
+}
+
+
+FVector UGravityCollision::CalculateCenterOfMass( FVector Pos1, float Mass1, FVector Pos2, float Mass2)
+{
+    float TotalMass = Mass1 + Mass2;
+    return (Mass1 * Pos1 + Mass2 * Pos2) / TotalMass;
+}
+
+
+float UGravityCollision::CalculateCollisionEnergy( AGravityBodyActor* BodyA, AGravityBodyActor* BodyB)
+{
+    if (!BodyA || !BodyB) return 0.0f;
+
+    // E = 1/2 * m * v?
+    float EnergyA = 0.5f * BodyA->Mass * BodyA->Velocity.SizeSquared();
+    float EnergyB = 0.5f * BodyB->Mass * BodyB->Velocity.SizeSquared();
+
+    return EnergyA + EnergyB;
+}
+
+void UGravityCollision::DebugDrawCollision(FVector Location, float Radius)
+{
+#if WITH_EDITOR
+    if (UWorld* World = GWorld)
+    {
+        DrawDebugSphere(
+            World,
+            Location,
+            Radius,
+            12,
+            FColor::Red,
+            false,
+            1.0f,   // Время жизни 1 секунда
+            0,
+            2.0f    // Толщина линии
+        );
+    }
+#endif
+}

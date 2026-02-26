@@ -1,0 +1,124 @@
+// Fill out your copyright notice in the Description page of Project Settings.
+
+
+#include "GravityGameMode.h"
+#include "GravityBodyActor.h"
+
+AGravityGameMode::AGravityGameMode()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickInterval = 0.016f; // ~60 FPS
+
+    GravitySolver = nullptr;
+}
+
+UGravitySolver* AGravityGameMode::CreateGravitySolver()
+{
+    if (!GravitySolver)
+    {
+        GravitySolver = NewObject<UGravitySolver>(this);
+        UE_LOG(LogTemp, Warning, TEXT("GravitySolver created via CreateGravitySolver()"));
+    }
+    else
+    {
+        UE_LOG(LogTemp, Warning, TEXT("GravitySolver already exists!"));
+    }
+
+    return GravitySolver;
+}
+
+void AGravityGameMode::CreateDefaultBody(float Mass, FVector StartPosition, FVector StartVelocity)
+{
+    if (!GravitySolver)
+    {
+        UE_LOG(LogTemp, Error, TEXT("Cannot create bodies: GravitySolver is null!"));
+        return;
+    }
+    GravitySolver->CreateBody( Mass, StartPosition, StartVelocity);
+    
+}
+
+
+void AGravityGameMode::SetOrbitalVelocityAdvanced(AGravityBodyActor* OrbitingBody, AGravityBodyActor* CentralBody)
+{
+    if (!OrbitingBody || !CentralBody || OrbitingBody == CentralBody) return;
+
+    
+    float G = GravitySolver->GravitationalConstant;
+
+    
+    FVector RelativePosition = OrbitingBody->GetActorLocation() - CentralBody->GetActorLocation();
+    float Distance = RelativePosition.Size();
+
+    if (Distance < 1.0f) return;
+
+    
+    FVector DirectionToCentral = RelativePosition.GetSafeNormal();
+
+    
+    float RequiredSpeed = FMath::Sqrt(G * CentralBody->Mass / Distance);
+
+    
+    FVector TangentDirection;
+
+    
+    FVector TestAxis1 = FVector::CrossProduct(DirectionToCentral, FVector::UpVector);
+    FVector TestAxis2 = FVector::CrossProduct(DirectionToCentral, FVector::RightVector);
+    FVector TestAxis3 = FVector::CrossProduct(DirectionToCentral, FVector::ForwardVector);
+
+    
+    if (TestAxis1.SizeSquared() > TestAxis2.SizeSquared() &&
+        TestAxis1.SizeSquared() > TestAxis3.SizeSquared())
+    {
+        TangentDirection = TestAxis1.GetSafeNormal();
+    }
+    else if (TestAxis2.SizeSquared() > TestAxis3.SizeSquared())
+    {
+        TangentDirection = TestAxis2.GetSafeNormal();
+    }
+    else
+    {
+        TangentDirection = TestAxis3.GetSafeNormal();
+    }
+
+    
+    FVector NewVelocity = TangentDirection * RequiredSpeed + CentralBody->Velocity;
+
+    OrbitingBody->InitialVelocity = NewVelocity;
+    OrbitingBody->Velocity = NewVelocity;
+
+    
+    if (OrbitingBody->LineBatchComponent)
+    {
+        OrbitingBody->LineBatchComponent->Flush();
+    }
+}
+
+
+
+void AGravityGameMode::BeginPlay()
+{
+    Super::BeginPlay();
+    
+    if (!GravitySolver)
+    {
+        UE_LOG(LogTemp, Error, TEXT("Failed to create GravitySolver!"));
+        return;
+    }
+
+}
+
+void AGravityGameMode::Tick(float DeltaTime)
+{
+    Super::Tick(DeltaTime);
+
+    if (GravitySolver)
+    {
+        GravitySolver->UpdateSimulation(DeltaTime);
+    }
+}
+
+
+
+
+

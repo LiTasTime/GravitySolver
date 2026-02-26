@@ -1,0 +1,59 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "UObject/Object.h"
+#include "GravityBodyActor.h"
+#include "GravityCollision.h"
+#include "GravitySolver.generated.h"
+
+UCLASS(Blueprintable)
+class GRAVITY_API UGravitySolver : public UObject
+{
+	GENERATED_BODY()
+
+public:
+
+	UGravitySolver();
+
+	UFUNCTION(BlueprintCallable, Category = "Gravity")
+	AGravityBodyActor* CreateBody(
+		float Mass = 0.0f,
+		FVector StartPosition = FVector::ZeroVector,
+		FVector StartVelocity = FVector::ZeroVector		
+	);
+
+
+
+	UFUNCTION(BlueprintCallable, Category = "Gravity")
+	void UpdateSimulation(float DeltaTime);
+
+	UFUNCTION(BlueprintCallable, Category = "Gravity")
+	TArray<AGravityBodyActor*> GetAllBodies() const { return BodyActors; }
+
+	// Изменить гравитационную постоянную в реальном времени
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Physics")
+	float GravitationalConstant = 100.0f;
+
+	// Тип реакции на столкновение (математический!)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Collision")
+	ECollisionResponseGravity CollisionResponse = ECollisionResponseGravity::Bounce;
+
+	// Включить/выключить обработку столкновений
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Collision")
+	bool bEnableCollisionDetection = true;
+
+private:
+
+	UPROPERTY()
+	TArray<AGravityBodyActor*> BodyActors;
+
+	int32 TotalCollisions = 0;
+
+	void ApplyGravityForces();
+	void UpdateBodiesPositions(float DeltaTime);
+	TArray<TTuple<AGravityBodyActor*, AGravityBodyActor*>> DetectCollisions();
+	void HandleCollisions(const TArray<TTuple<AGravityBodyActor*, AGravityBodyActor*>>& Collisions);
+	void CleanupDestroyedBodies();
+};
+
+

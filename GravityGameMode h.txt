@@ -1,0 +1,43 @@
+// Fill out your copyright notice in the Description page of Project Settings.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/GameModeBase.h"
+#include "GravitySolver.h"
+#include "GravityGameMode.generated.h"
+
+/**
+ * 
+ */
+UCLASS()
+class GRAVITY_API AGravityGameMode : public AGameModeBase
+{
+	GENERATED_BODY()
+public:
+	AGravityGameMode();
+		
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gravity")
+	UGravitySolver* GravitySolver;
+
+	UFUNCTION(BlueprintCallable, Category = "Gravity")
+	UGravitySolver* CreateGravitySolver();
+
+	UFUNCTION(BlueprintCallable, Category = "Gravity")
+	void CreateDefaultBody(float Mass, FVector StartPosition, FVector StartVelocity);
+
+	UFUNCTION(BlueprintCallable, Category = "Gravity")
+	void SetOrbitalVelocityAdvanced(AGravityBodyActor* OrbitingBody, AGravityBodyActor* CentralBody);
+
+
+
+protected:
+	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaTime) override;
+
+private:
+	bool bInitialized = false;
+		
+};
+
+

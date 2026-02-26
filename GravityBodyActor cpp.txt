@@ -1,0 +1,146 @@
+// Fill out your copyright notice in the Description page of Project Settings.
+
+
+#include "GravityBodyActor.h"
+#include "Components/StaticMeshComponent.h"
+#include "GravitySolver.h"
+
+AGravityBodyActor::AGravityBodyActor()
+{
+ 	
+	PrimaryActorTick.bCanEverTick = false;
+	BodyMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("BodyMesh"));
+	RootComponent = BodyMesh;
+	
+	BodyMesh->SetSimulatePhysics(false);          
+	BodyMesh->SetEnableGravity(false);            
+	BodyMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	BodyMesh->SetCollisionProfileName(TEXT("NoCollision"));
+	BodyMesh->SetMobility(EComponentMobility::Movable);
+
+	BodyMesh->SetCastShadow(true);
+	BodyMesh->SetVisibility(true);
+
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> SphereMesh(TEXT("/Engine/BasicShapes/Sphere"));
+	if (SphereMesh.Succeeded())
+	{
+		BodyMesh->SetStaticMesh(SphereMesh.Object);
+	}
+
+	LineBatchComponent = CreateDefaultSubobject<ULineBatchComponent>(TEXT("LineBatch"));
+	LineBatchComponent->SetupAttachment(RootComponent);
+
+	MaxTrajectoryPoints = 100;
+	TrajectoryUpdateInterval = 0.05f;
+	Velocity = InitialVelocity; 
+}
+
+void AGravityBodyActor::BeginPlay()
+{
+	Super::BeginPlay();
+	UpdateScale();
+	
+}
+
+void AGravityBodyActor::UpdateScale()
+{
+	Radius = 50.0f * FMath::Pow(Mass / 100.0f, 1.0f / 3.0f);
+
+	SetActorScale3D(FVector(Radius / 50.0f));
+
+	MaxTrajectoryPoints = FMath::RoundToInt(4.0f * Radius);
+	MaxTrajectoryPoints = FMath::Clamp(MaxTrajectoryPoints, 50, 1000);
+}
+
+void AGravityBodyActor::SetPhysicsPosition(FVector NewPosition)
+{
+	SetActorLocation(NewPosition);
+}
+
+void AGravityBodyActor::ApplyForce(FVector Force)
+{
+	PendingForce += Force;
+}
+
+void AGravityBodyActor::UpdatePosition(float DeltaTime)
+{
+	// F = ma ? a = F/m
+	Acceleration = PendingForce / Mass;
+
+	// v = v0 + a*t
+	Velocity += Acceleration * DeltaTime;
+
+	// p = p0 + v*t
+	FVector NewPosition = GetActorLocation() + Velocity * DeltaTime;
+	SetActorLocation(NewPosition);
+
+	PendingForce = FVector::ZeroVector;
+		
+	UpdateTrajectory(DeltaTime);
+}
+
+void AGravityBodyActor::UpdateTrajectory(float DeltaTime)
+{
+	TimeSinceLastTrajectoryPoint += DeltaTime;
+
+	if (TimeSinceLastTrajectoryPoint >= TrajectoryUpdateInterval)
+	{
+		TimeSinceLastTrajectoryPoint = 0.0f;
+
+		
+		TrajectoryPoints.Add(GetActorLocation());
+
+		
+		if (TrajectoryPoints.Num() > MaxTrajectoryPoints)
+		{
+			TrajectoryPoints.RemoveAt(0);
+		}
+
+		DrawTrajectory();
+	}
+}
+
+void AGravityBodyActor::DrawTrajectory()
+{
+	if (!LineBatchComponent || TrajectoryPoints.Num() < 2) return;
+
+	
+	LineBatchComponent->Flush();
+
+	
+	for (int32 i = 1; i < TrajectoryPoints.Num(); i++)
+	{
+		LineBatchComponent->DrawLine(
+			TrajectoryPoints[i - 1],
+			TrajectoryPoints[i],
+			FLinearColor::White, 
+			0,
+			2.0f,
+			0.0f 
+		);
+	}
+}
+
+#if WITH_EDITOR
+void AGravityBodyActor::PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent)
+{
+	Super::PostEditChangeProperty(PropertyChangedEvent);
+
+	if (!PropertyChangedEvent.Property) return;
+
+	FName PropName = PropertyChangedEvent.Property->GetFName();
+
+	if (PropName == GET_MEMBER_NAME_CHECKED(AGravityBodyActor, Mass))
+	{
+		Radius = 50.0f * FMath::Pow(Mass / 100.0f, 1.0f / 3.0f);
+		
+	}
+	
+	else if (PropName == GET_MEMBER_NAME_CHECKED(AGravityBodyActor, Radius))
+	{
+		Mass = 100.0f * FMath::Pow(Radius / 50.0f, 3.0f);
+	}
+
+	UpdateScale();
+}
+#endif

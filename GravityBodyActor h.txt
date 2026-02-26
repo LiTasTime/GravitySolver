@@ -1,0 +1,77 @@
+// Fill out your copyright notice in the Description page of Project Settings.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "Components/LineBatchComponent.h" 
+#include "GravityBodyActor.generated.h"
+
+UCLASS()
+class GRAVITY_API AGravityBodyActor : public AActor
+{
+	GENERATED_BODY()
+	
+public:	
+	
+	AGravityBodyActor();
+        
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "GravityBodyActor")
+    class UStaticMeshComponent* BodyMesh;
+    
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "GravityBodyActor")
+    ULineBatchComponent* LineBatchComponent; 
+    
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GravityBodyActor",
+        meta = (ClampMin = "0.1", UIMin = "0.1"))
+    float Mass = 100.0f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GravityBodyActor",
+        meta = (ClampMin = "0.0", UIMin = "0.0"))
+    float Radius = 50.0f;
+
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "GravityBodyActor")
+    FVector Velocity = FVector::ZeroVector;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "GravityBodyActor")
+    FVector InitialVelocity = FVector::ZeroVector;
+
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "GravityBodyActor")
+    FVector Acceleration = FVector::ZeroVector;
+        
+    UFUNCTION(BlueprintPure, Category = "GravityBodyActor")
+    FVector GetPhysicsPosition() const { return GetActorLocation(); }
+
+    UFUNCTION(BlueprintCallable, Category = "GravityBodyActor")
+    void SetPhysicsPosition(FVector NewPosition);
+
+    UFUNCTION(BlueprintCallable, Category = "Physics")
+    void UpdateScale();
+
+    
+    void ApplyForce(FVector Force);    
+    void ResetForce() { PendingForce = FVector::ZeroVector; }
+    void UpdatePosition(float DeltaTime);
+        
+    void UpdateTrajectory(float DeltaTime);
+    void DrawTrajectory();
+
+    #if WITH_EDITOR
+    virtual void PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent) override;
+    #endif
+
+
+protected:	
+	virtual void BeginPlay() override;
+    
+
+private:
+    
+    FVector PendingForce = FVector::ZeroVector;
+
+    TArray<FVector> TrajectoryPoints;
+    int32 MaxTrajectoryPoints = 200;
+    float TrajectoryUpdateInterval = 0.1f;
+    float TimeSinceLastTrajectoryPoint = 0.0f;
+    
+};

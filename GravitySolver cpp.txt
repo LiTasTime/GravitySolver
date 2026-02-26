@@ -1,0 +1,148 @@
+// Fill out your copyright notice in the Description page of Project Settings.
+
+
+#include "GravitySolver.h"
+#include "Engine/World.h"
+#include "DrawDebugHelpers.h" // Только для отладки!
+
+UGravitySolver::UGravitySolver() {}
+
+AGravityBodyActor* UGravitySolver::CreateBody(float Mass, FVector StartPosition, FVector StartVelocity)
+{
+	// Создаем актор через GameMode или World
+	UWorld* World = GWorld;
+	if (!World) return nullptr;
+
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+	AGravityBodyActor* NewBody = World->SpawnActor<AGravityBodyActor>(AGravityBodyActor::StaticClass(),StartPosition,FRotator::ZeroRotator,SpawnParams);
+
+	if (NewBody)
+	{		
+		NewBody->Mass = Mass;
+		NewBody->InitialVelocity = StartVelocity;
+		NewBody->Velocity = StartVelocity;       
+		NewBody->SetPhysicsPosition(StartPosition);
+		NewBody->UpdateScale();
+
+		BodyActors.Add(NewBody);
+	}
+
+	return NewBody;
+}
+
+void UGravitySolver::UpdateSimulation(float DeltaTime)
+{
+	for (AGravityBodyActor* Body : BodyActors)
+	{
+		if (Body)
+		{
+			Body->ResetForce(); 
+		}
+	}
+	
+	ApplyGravityForces();
+	UpdateBodiesPositions(DeltaTime);
+
+	
+	if (bEnableCollisionDetection && CollisionResponse != ECollisionResponseGravity::None)
+	{
+		TArray<TTuple<AGravityBodyActor*, AGravityBodyActor*>> Collisions = DetectCollisions();
+		HandleCollisions(Collisions);
+		CleanupDestroyedBodies();
+	}
+	
+}
+
+void UGravitySolver::ApplyGravityForces()
+{
+	for (int32 i = 0; i < BodyActors.Num(); i++)
+	{
+		AGravityBodyActor* BodyA = BodyActors[i];
+		if (!BodyA) continue;
+
+
+		for (int32 j = i + 1; j < BodyActors.Num(); j++)
+		{
+			AGravityBodyActor* BodyB = BodyActors[j];
+			if (!BodyB) continue;
+
+			FVector Dir = BodyB->GetActorLocation() - BodyA->GetActorLocation();
+			float Distance = Dir.Size();
+
+			Distance = FMath::Max(Distance, 10.0f);
+
+			float ForceMagnitude = GravitationalConstant * BodyA->Mass * BodyB->Mass / (Distance * Distance);
+
+			FVector Force = Dir.GetSafeNormal() * ForceMagnitude;
+
+			BodyA->ApplyForce(Force);
+			BodyB->ApplyForce(-Force);
+		}
+	}
+}
+
+void UGravitySolver::UpdateBodiesPositions(float DeltaTime)
+{
+	for (AGravityBodyActor* Body : BodyActors)
+	{
+		if (Body) Body->UpdatePosition(DeltaTime);
+	}
+}
+
+TArray<TTuple<AGravityBodyActor*, AGravityBodyActor*>> UGravitySolver::DetectCollisions()
+{
+	TArray<TTuple<AGravityBodyActor*, AGravityBodyActor*>> Collisions;
+
+	for (int32 i = 0; i < BodyActors.Num(); i++)
+	{
+		AGravityBodyActor* BodyA = BodyActors[i];
+		if (!BodyA) continue;
+
+		for (int32 j = i + 1; j < BodyActors.Num(); j++)
+		{
+			AGravityBodyActor* BodyB = BodyActors[j];
+			if (!BodyB) continue;
+
+			if (UGravityCollision::CheckCollision(BodyA, BodyB))
+			{
+				Collisions.Add({ BodyA, BodyB });
+				break; 
+			}
+		}
+	}
+
+	return Collisions;
+}
+
+void UGravitySolver::HandleCollisions(const TArray<TTuple<AGravityBodyActor*, AGravityBodyActor*>>& Collisions)
+{
+	for (const auto& Pair : Collisions)
+	{
+		AGravityBodyActor* BodyA = Pair.Get<0>();
+		AGravityBodyActor* BodyB = Pair.Get<1>();
+
+		if (!BodyA || !BodyB) continue;
+
+		UGravityCollision::SwitchCollision(BodyA, BodyB, CollisionResponse);
+		TotalCollisions++;
+	}
+}
+
+
+void UGravitySolver::CleanupDestroyedBodies()
+{
+	for (int32 i = BodyActors.Num() - 1; i >= 0; i--)
+	{
+		if (!IsValid(BodyActors[i]))
+		{
+			BodyActors.RemoveAt(i);
+		}
+	}
+}
+
+
+
+
+

@@ -1,0 +1,74 @@
+// GravityCollision.h
+#pragma once
+
+#include "CoreMinimal.h"
+#include "UObject/Object.h"
+#include "GravityBodyActor.h"
+#include "GravityCollision.generated.h"
+
+// Перечисление типов столкновения
+UENUM(BlueprintType)
+enum class ECollisionResponseGravity : uint8
+{
+    None        UMETA(DisplayName = "No Collision"),
+    Merge       UMETA(DisplayName = "Merge (Inelastic)"),
+    Bounce      UMETA(DisplayName = "Bounce (Elastic)"),
+    Destroy     UMETA(DisplayName = "Destroy Both")
+};
+
+// Класс-обработчик столкновений
+UCLASS(Blueprintable, BlueprintType)
+class GRAVITY_API UGravityCollision : public UObject
+{
+    GENERATED_BODY()
+
+public:
+    // === ОСНОВНЫЕ МЕТОДЫ ===
+    UGravityCollision();
+
+    UFUNCTION(BlueprintCallable, Category = "Gravity|Collision")
+    static void SwitchCollision(
+        AGravityBodyActor* BodyA,
+        AGravityBodyActor* BodyB,
+        ECollisionResponseGravity ResponseType
+    );
+
+    // Проверить, сталкиваются ли два тела
+    UFUNCTION(BlueprintCallable, Category = "Gravity|Collision")
+    static bool CheckCollision(
+        AGravityBodyActor* BodyA,
+        AGravityBodyActor* BodyB
+    );
+
+    UFUNCTION(BlueprintCallable, Category = "Gravity|Collision")
+    static void HandleMergeCollision(AGravityBodyActor* BodyA, AGravityBodyActor* BodyB);
+    UFUNCTION(BlueprintCallable, Category = "Gravity|Collision")
+    static void HandleBounceCollision(AGravityBodyActor* BodyA, AGravityBodyActor* BodyB);
+    UFUNCTION(BlueprintCallable, Category = "Gravity|Collision")
+    static void HandleDestroyCollision(AGravityBodyActor* BodyA, AGravityBodyActor* BodyB);
+        
+    UFUNCTION(BlueprintCallable, Category = "Gravity|Collision|Math")
+    static float CalculateMergedRadius(float Radius1, float Radius2);
+    
+    UFUNCTION(BlueprintCallable, Category = "Gravity|Collision|Math")
+    static FVector CalculateCenterOfMass(
+        FVector Pos1, float Mass1,
+        FVector Pos2, float Mass2
+    );
+        
+    UFUNCTION(BlueprintCallable, Category = "Gravity|Collision|Math")
+    static float CalculateCollisionEnergy(
+        AGravityBodyActor* BodyA,
+        AGravityBodyActor* BodyB
+    );
+
+    UFUNCTION(BlueprintCallable, Category = "Gravity|Collision|Debug")
+    static void DebugDrawCollision(FVector Location, float Radius);
+
+
+private:
+	
+    static void ApplyElasticCollision(AGravityBodyActor* BodyA, AGravityBodyActor* BodyB);
+    static void SeparateBodies(AGravityBodyActor* BodyA, AGravityBodyActor* BodyB);
+};
+	

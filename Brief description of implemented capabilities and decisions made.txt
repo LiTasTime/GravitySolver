@@ -1,0 +1,80 @@
+Gravity simulation of N bodies (Unreal Engine 5)
+
+IMPLEMENTED FEATURES:
+
+Physical model
+
+Fully independent implementation of gravitational interaction (without using physics engines)
+Support for any number of bodies (not limited to three)
+Calculation of forces according to the law of universal gravitation: F = G·m₁·m₂/r²
+Explicit Euler method for integrating equations of motion (simplicity and stability)
+Minimum distance between bodies 10 units
+
+Visualisation
+
+Three-dimensional scene with realistic motion display
+Dynamic scaling of bodies. The radius is the cube root of the mass (volume is preserved during collision)
+Display of motion trajectories via LineBatchComponent
+Adjustment of trajectory history length (50–1000 points) depending on body size
+Interactive camera (control via standard UE5 tools)
+
+Three collision processing modes:
+1. Inelastic: momentum conservation, calculation of centre of mass and new radius
+2. Elastic: model with a coefficient of 0.8
+3. Destruction of both bodies
+
+Automatic resolution of body penetration after collision
+
+Visual debugging of collisions (temporary spheres in the editor)
+
+Control and configuration
+Real-time parameter editing via the UE5 editor:
+Mass ↔ radius (interrelated via volume)
+Initial velocity and position
+Adjustment of the gravitational constant in real time
+Auxiliary function for calculating orbital velocity to create stable orbits
+Enabling/disabling collision processing
+
+ARCHITECTURAL DECISIONS
+Component architecture:
+GravityBodyActor: a separate actor for each body with physical parameters
+GravitySolver: central simulation manager (force calculation, position updates)
+GravityCollision: dedicated collision processing module
+GravityGameMode: simulation lifecycle management (standard for UE5)
+
+Optimizations and compromises
+O(N²) force calculation complexity (sufficient for <100 bodies in real time)
+Rejection of spatial structures (octree/BVH) to simplify the code
+Explicit Euler method instead of Verle/Runge-Kutta. 
+Trajectories stored locally in each actor (simplified memory management)
+
+
+Implementation features
+Disabling the built-in UE5 physics engine (SetSimulatePhysics(false))
+Using a custom update loop in Tick GameMode (60 FPS)
+Synchronisation of mass and radius in the editor via PostEditChangeProperty
+Debug collision visualisation only in the editor (#if WITH_EDITOR)
+
+LIMITATIONS
+No AR support (implemented in 3D mode)
+No optimisation for very large systems (>200 bodies)
+No visual effects for collisions (particles/flashes) — only logical processing.
+(Niagara can be used for this)
+The minimum distance of 10 units may distort behaviour in very close encounters
+
+
+DEMONSTRATION FEATURES
+‘Dance of Three Bodies’ scenario
+‘Merger of 10 Bodies’ scenario
+‘Gravitational Billiards’ scenario
+
+ASSEMBLY AND LAUNCH
+Open the project in Unreal Engine 5.4+
+Assign GravityGameMode in the project (Project Settings → Maps & Modes)
+Place GravitySolver in GameMode via the editor or via CreateGravitySolver()
+Create bodies via CreateDefaultBody() or manually via the editor
+
+Start the simulation — movement starts automatically in Tick()
+
+The project fully complies with the test task requirements.
+Independent physics, 3D visualisation, support for three or more bodies, collision handling, editable parameters. Implemented in C++ in Unreal Engine 5 using a Blueprint-compatible API.
